@@ -6,7 +6,7 @@ Automated Web3 Twitter digest generator: Fetches recent tweets from your followe
 
 ## Features
 
-- **Smart Fetching**: Pulls followings' tweets from the past 24 hours using TwitterAPI.io (bypasses expensive official plan).
+- **Smart Fetching**: Pulls the past 24 hours of tweets from followed accounts.
 - **Web3 Filtering**: Automatically ignores unrelated posts, focuses on blockchain, liquidity, defi, etc.
 - **Backups**: Saves raw tweets and summaries as JSON/MD in `backups/` for reference or study in the future.
 - **AI Summarization**: Uses Grok-4 (xAI) to generate structured reports: overview, 3-5 hotspots, opportunities/risks.
@@ -18,7 +18,7 @@ Automated Web3 Twitter digest generator: Fetches recent tweets from your followe
 ### Prerequisites
 
 - Node.js >= 18
-- Accounts: TwitterAPI.io, xAI Grok API, Resend (free 3K emails/month)
+- Accounts: a compatible X data service, xAI Grok API, Resend (free 3K emails/month)
 
 ### Installation and Usage
 
@@ -36,7 +36,7 @@ Copy and configure environment:
 
 `cp .env.example .env`
 
-Edit `.env` with your keys from TwitterAPI.io, xAI Grok, Resend, your Twitter username and email list of recipients.
+Edit `.env` with your X data settings, xAI Grok, Resend, your Twitter username and email list of recipients.
 
 Edit cron schedule in `src/index.ts` if needed. Default time to send report is 10 a.m. (UTC+8).
 
@@ -54,7 +54,8 @@ Check `backups/` for JSON/MD files.
 
 See `.env.example` for full details. Key vars:
 
-- `API_KEY`: TwitterAPI.io key (for fetching tweets/followings).
+- `X_READ_ORIGIN` and `X_READ_KEY`: a trusted HTTPS origin without a path and its own key. Followings and timelines both use this pair. A run may incur charges for multiple pages of followings and for each account’s timeline. Do not rely on `pageSize` as a spending cap.
+- Remove both settings to use the legacy `API_KEY`. [TwitterAPI.io](https://twitterapi.io/) has retired that endpoint (HTTP 410). Restart the scheduler after changes.
 - `USERNAME`: Your X (Twitter) username.
 - `GROK_KEY`: xAI Grok API key (console.x.ai).
 - `RESEND_KEY`: Resend API key (resend.com).

@@ -3,9 +3,29 @@ import path from 'path';
 import { fileURLToPath } from 'node:url';
 import AppError from './error';
 
-export const GET_FOLLOWINGS =
-    'https://api.twitterapi.io/twitter/user/followings';
-export const GET_POSTS = 'https://api.twitterapi.io/twitter/user/last_tweets';
+export function twitterConfig() {
+    const origin = process.env.X_READ_ORIGIN?.trim();
+    const key = process.env.X_READ_KEY?.trim();
+    if (!origin && !key) {
+        if (!process.env.API_KEY) throw new Error('API_KEY is not defined');
+        return { base: 'https://api.twitterapi.io', key: process.env.API_KEY };
+    }
+    if (!origin || !key) {
+        throw new Error('Set X_READ_ORIGIN and X_READ_KEY together');
+    }
+    const url = new URL(origin);
+    if (
+        url.protocol !== 'https:' ||
+        url.username ||
+        url.password ||
+        url.pathname !== '/' ||
+        url.search ||
+        url.hash
+    ) {
+        throw new Error('X_READ_ORIGIN must be a trusted HTTPS origin');
+    }
+    return { base: url.origin, key };
+}
 
 export function sleep(time: number) {
     return new Promise((resolve) => setTimeout(resolve, time));

@@ -2,15 +2,11 @@ import axios, { AxiosError } from 'axios';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'node:url';
-import { backupToFile, GET_FOLLOWINGS, sleep } from './utils';
+import { backupToFile, twitterConfig, sleep } from './utils';
 import dotenv from 'dotenv';
 import AppError from './error';
 
 dotenv.config();
-const API_KEY = process.env.API_KEY;
-if (!API_KEY) {
-    throw new Error('API_KEY is not defined');
-}
 const USERNAME = process.env.USERNAME;
 if (!USERNAME) {
     throw new Error('USERNAME is not defined');
@@ -41,6 +37,8 @@ interface Following {
 }
 
 export default async function getFollowings(pageSize = 200) {
+    const { base, key } = twitterConfig();
+    const seenCursors = new Set<string>();
     const allFollowings: Following[] = [];
     const seenUserIds = new Set(); // Set to track unique user IDs and avoid duplicates
     let cursor = null;
@@ -58,10 +56,11 @@ export default async function getFollowings(pageSize = 200) {
         while (retryCount < maxRetries) {
             try {
                 const { data } = await axios.get<GetFollowingsResponse>(
-                    GET_FOLLOWINGS,
+                    `${base}/twitter/user/followings`,
                     {
-                        headers: { 'X-API-Key': API_KEY! },
+                        headers: { 'X-API-Key': key },
                         params,
+                        maxRedirects: 0,
                         timeout: 10000,
                     }
                 );
@@ -91,7 +90,7 @@ export default async function getFollowings(pageSize = 200) {
                     }
                 }
                 // If no more pages, we're done
-                if (!hasNextPage || !cursor) {
+                if (!hasNextPage || !cursor || seenCursors.has(cursor)) {
                     console.log(
                         `Got ${allFollowings.length} followings totally.`
                     );
@@ -105,14 +104,21 @@ export default async function getFollowings(pageSize = 200) {
                 }
 
                 // Add small delay to be respectful to the API
+                seenCursors.add(cursor);
                 await sleep(500);
                 break; // Exit retry loop on success
             } catch (error) {
                 if (error instanceof AxiosError) {
-                    if (error.response?.status === 401) {
-                        console.error('Authentication failed. Check API_KEY.');
+                    if (error.response?.status === 410) {
                         throw new AppError(
-                            'Authentication failed. Check API_KEY.',
+                            'X endpoint retired (410). Check X_READ_ORIGIN and X_READ_KEY.',
+                            'TWITTER_API_ERROR'
+                        );
+                    }
+                    if (error.response?.status === 401) {
+                        console.error('Authentication failed. Check the selected X service key.');
+                        throw new AppError(
+                            'Authentication failed. Check the selected X service key.',
                             'TWITTER_AUTH_ERROR'
                         );
                     } else if (error.response?.status === 429) {
