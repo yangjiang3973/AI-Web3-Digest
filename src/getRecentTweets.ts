@@ -1,14 +1,10 @@
 import axios, { AxiosError } from 'axios';
-import { GET_POSTS, sleep } from './utils';
+import { twitterConfig, sleep } from './utils';
 import dotenv from 'dotenv';
 import { Tweet } from './types/tweet';
 import AppError from './error';
 
 dotenv.config();
-const API_KEY = process.env.API_KEY;
-if (!API_KEY) {
-    throw new Error('API_KEY is not defined');
-}
 
 interface GetPostsParams {
     userName: string;
@@ -33,21 +29,24 @@ function isRecent(time: Date) {
 }
 
 export default async function getRecentTweets(userName: string) {
+    const { base, key } = twitterConfig();
+    const seenCursors = new Set<string>();
     const maxRetries = 3;
     const params: GetPostsParams = {
         userName,
     };
     let cursor = null;
-    // TODO: protect the size of recentTweets to avoid too many tweets
+    const seenIds = new Set<string>();
     const recentTweets: Tweet[] = [];
     while (true) {
         if (cursor) params.cursor = cursor;
         let retryCount = 0;
         while (retryCount < maxRetries) {
             try {
-                const { data } = await axios.get<GetPostsResponse>(GET_POSTS, {
-                    headers: { 'X-API-Key': API_KEY! },
+                const { data } = await axios.get<GetPostsResponse>(`${base}/twitter/user/last_tweets`, {
+                    headers: { 'X-API-Key': key },
                     params,
+                    maxRedirects: 0,
                     timeout: 5000,
                 });
                 if (data.code !== 0 || data.status !== 'success') {
@@ -68,6 +67,8 @@ export default async function getRecentTweets(userName: string) {
                 //  Only add tweets from the last 24 hours to recentTweets.
                 for (const tweet of currentPageTweets) {
                     if (isRecent(new Date(tweet.createdAt))) {
+                        if (seenIds.has(tweet.id)) continue;
+                        seenIds.add(tweet.id);
                         const simplifiedTweet: Tweet = {
                             id: tweet.id,
                             url: tweet.url,
@@ -94,19 +95,26 @@ export default async function getRecentTweets(userName: string) {
                 }
 
                 // If no more pages, we're done
-                if (!hasNextPage || !cursor) {
+                if (!hasNextPage || !cursor || seenCursors.has(cursor)) {
                     console.log(`Reached end of ${userName}'s tweets`);
                     return recentTweets;
                 }
                 // Add small delay to be respectful to the API
+                seenCursors.add(cursor);
                 await sleep(500);
                 break; // Exit retry loop on success
             } catch (error) {
                 if (error instanceof AxiosError) {
-                    if (error.response?.status === 401) {
-                        console.error('Authentication failed. Check API_KEY.');
+                    if (error.response?.status === 410) {
                         throw new AppError(
-                            'Authentication failed. Check API_KEY.',
+                            'X endpoint retired (410). Check X_READ_ORIGIN and X_READ_KEY.',
+                            'TWITTER_API_ERROR'
+                        );
+                    }
+                    if (error.response?.status === 401) {
+                        console.error('Authentication failed. Check the selected X service key.');
+                        throw new AppError(
+                            'Authentication failed. Check the selected X service key.',
                             'TWITTER_AUTH_ERROR'
                         );
                     } else if (error.response?.status === 429) {
